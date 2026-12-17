@@ -115,26 +115,26 @@ NOTE: All 8 checks passed.
 The commands run on the VMs through **SSM Run Command** and **Azure Run
 Command**, since neither VM has a public IP.
 
-## A shell on each VM
+## Curl across the tunnel
 
 ```bash
-./aws.sh      # AWS VM, as ubuntu
-./azure.sh    # Azure VM, as ubuntu
+./aws.sh      # on the AWS VM:   curl http://<Azure VM IP>/   ->  Hello from Azure
+./azure.sh    # on the Azure VM: curl http://<AWS VM IP>/     ->  Hello from AWS
 ```
 
-Both print the two VMs' private IPs first, so you can try the tunnel by
-hand: `curl http://172.16.1.4` from AWS, `ping 10.0.1.x` from Azure.
+Each prints both VMs' private IPs, runs one `curl` on its VM across the
+VPN, and shows the answer:
 
-* **`aws.sh`** opens an **SSM Session Manager** session through the VPC
-  endpoints. It needs the
-  [Session Manager plugin](https://docs.aws.amazon.com/systems-manager/latest/userguide/session-manager-working-with-install-plugin.html)
-  for the AWS CLI. Type `exit` to leave.
-* **`azure.sh`** opens the **Azure serial console** (`az serial-console
-  connect`; the script adds the CLI extension if it is missing). With no
-  public IP and no Bastion, this is the way in that costs nothing. It is a
-  login prompt, so the VM has a generated password (Terraform output
-  `azure_vm_password`), which the script prints. Press Enter if no prompt
-  shows. To leave: `exit`, then **Ctrl+]** and **q**.
+```
+NOTE: AWS EC2 instance is 10.0.1.226.
+NOTE: Azure VM instance is 172.16.1.4.
+NOTE: On the AWS EC2 instance: curl http://172.16.1.4/
+
+Hello from Azure
+```
+
+`aws.sh` runs it with SSM Run Command, `azure.sh` with Azure Run Command:
+neither VM has a public IP.
 
 ## Prerequisites
 
@@ -150,7 +150,6 @@ hand: `curl http://172.16.1.4` from AWS, `ping 10.0.1.x` from Azure.
   `ARM_TENANT_ID`. `check_env.sh` logs in with it, and Terraform reads the
   same variables. The region is centralus (`azure_location`).
 * `jq`.
-* For `aws.sh`, the Session Manager plugin for the AWS CLI.
 
 ## Download
 
@@ -207,8 +206,8 @@ clouds, which is pennies for this lab. Destroy it when you are done.
 | `apply.sh` | Builds the lab, waits for the VMs and tunnels, runs `validate.sh` |
 | `validate.sh` | Tunnel status on both sides, ping and HTTP both ways |
 | `destroy.sh` | Tears it all down and checks for leftovers |
-| `aws.sh` | Shell on the AWS VM (SSM Session Manager) |
-| `azure.sh` | Shell on the Azure VM (serial console) |
+| `aws.sh` | From the AWS VM, curl the Azure VM |
+| `azure.sh` | From the Azure VM, curl the AWS VM |
 | `lab-common.sh` | Runs commands on the VMs with SSM and Run Command |
 | `01-vpn/main.tf` | Providers and variables (regions, address spaces, SKU, sizes) |
 | `01-vpn/aws.tf` | VPC, subnet, SSM endpoints, VM, virtual private gateway, customer gateway, VPN connection and route |

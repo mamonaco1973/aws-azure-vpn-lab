@@ -1,12 +1,9 @@
 #!/bin/bash
 # ==============================================================================
-# azure.sh — interactive shell on the Azure VM
+# azure.sh — curl the AWS VM from the Azure VM, across the VPN
 #
-# The Azure serial console: the VM has no public IP and there is no Bastion,
-# so this is the way in that costs nothing. It is a login prompt, so the
-# script prints the user and password first. Press Enter if no prompt shows.
-#
-# To leave: log out with exit, then press Ctrl+] and then q.
+# The command runs on the Azure VM through Azure Run Command (the VM has no
+# public IP). The answer comes from the AWS VM's private IP.
 # ==============================================================================
 
 set -euo pipefail
@@ -14,17 +11,14 @@ set -euo pipefail
 cd "$(dirname "$0")"
 source ./lab-common.sh
 
-echo "NOTE: AWS EC2 instance is $(tf_out aws_vm_ip)."
-echo "NOTE: Azure VM instance is $(tf_out azure_vm_ip)."
+aws_ip=$(tf_out aws_vm_ip)
+az_ip=$(tf_out azure_vm_ip)
 
-if ! az extension show --name serial-console &> /dev/null; then
-  echo "NOTE: Installing the Azure CLI serial-console extension."
-  az extension add --name serial-console --only-show-errors
-fi
+echo "NOTE: AWS EC2 instance is ${aws_ip}."
+echo "NOTE: Azure VM instance is ${az_ip}."
+echo "NOTE: On the Azure VM instance: curl http://${aws_ip}/"
+echo ""
 
-echo "NOTE: Log in as ubuntu with password: $(tf_out azure_vm_password)"
-echo "NOTE: To leave: exit, then Ctrl+] and q."
-
-az serial-console connect \
-  --resource-group "$(tf_out azure_resource_group)" \
-  --name "$(tf_out azure_vm_name)"
+az_run "$(tf_out azure_resource_group)" "$(tf_out azure_vm_name)" \
+  "curl -s -m 5 http://${aws_ip}/ || echo 'ERROR: no answer from ${aws_ip}'" |
+  sed '/^$/d'
