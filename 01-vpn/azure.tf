@@ -156,6 +156,5 @@ resource "azurerm_linux_virtual_machine" "vm" {
 
   custom_data = base64encode(templatefile("${path.module}/scripts/web.sh.tpl", {
     cloud = "Azure"
-    color = "#0078d4"
   }))
 }

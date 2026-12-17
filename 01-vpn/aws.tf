@@ -138,8 +138,10 @@ resource "aws_instance" "vm" {
 
   user_data = templatefile("${path.module}/scripts/web.sh.tpl", {
     cloud = "AWS"
-    color = "#ff9900"
   })
+
+  # User data only runs on first boot, so a change needs a new instance.
+  user_data_replace_on_change = true
 
   metadata_options {
     http_tokens = "required"

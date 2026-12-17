@@ -5,9 +5,7 @@
 #   Tunnels   AWS's VGW telemetry for each tunnel (UP / DOWN) and Azure's
 #             status for each connection (Connected / NotConnected).
 #   Traffic   from each VM to the other VM's private IP: a ping and an HTTP
-#             request. The page answers with its cloud, its own IP and the
-#             IP the request came from, which must be the calling VM's own
-#             private IP: no NAT anywhere, just routing over the tunnel.
+#             request, which must answer "Hello from" the other cloud.
 #
 # Commands run on the VMs through SSM (AWS) and Run Command (Azure): neither
 # VM has a public IP.
@@ -70,7 +68,7 @@ done
 #
 # probe TARGET prints two lines:
 #   PING <received>/<sent> <avg ms>
-#   HTTP <cloud> <its ip> from <caller ip>
+#   HTTP <page text>
 # ------------------------------------------------------------------------------
 
 probe() {
@@ -79,12 +77,12 @@ p=\$(ping -c 3 -W 2 $1 2>&1)
 rx=\$(echo "\$p" | sed -n 's/.* \([0-9]*\) received.*/\1/p')
 avg=\$(echo "\$p" | sed -n 's|.*= [0-9.]*/\([0-9.]*\)/.*|\1|p')
 echo "PING \${rx:-0}/3 \${avg:--}"
-echo "HTTP \$(curl -s -m 5 http://$1/text || echo none)"
+echo "HTTP \$(curl -s -m 5 http://$1/ || echo none)"
 EOF
 }
 
 check_traffic() {
-  local label=$1 out=$2 want_cloud=$3 want_ip=$4 from_ip=$5
+  local label=$1 out=$2 want=$3
   local ping http rx avg
   ping=$(grep '^PING ' <<<"${out}" || true)
   http=$(grep '^HTTP ' <<<"${out}" | sed 's/^HTTP //' || true)
@@ -94,14 +92,14 @@ check_traffic() {
   row "${label} ping" "${rx:-0/3} replies, ${avg:--} ms" \
     "$([[ ${rx:-0} != 0/3 && -n ${rx} ]] && echo yes)"
   row "${label} HTTP" "${http:-no answer}" \
-    "$([[ ${http} == "${want_cloud} ${want_ip} from ${from_ip}" ]] && echo yes)"
+    "$([[ ${http} == "${want}" ]] && echo yes)"
 }
 
 aws_out=$(aws_run "${aws_vm}" "$(probe "${az_ip}")" || true)
-check_traffic "AWS -> Azure" "${aws_out}" "Azure" "${az_ip}" "${aws_ip}"
+check_traffic "AWS -> Azure" "${aws_out}" "Hello from Azure"
 
 az_out=$(az_run "${rg}" "${az_vm}" "$(probe "${aws_ip}")" || true)
-check_traffic "Azure -> AWS" "${az_out}" "AWS" "${aws_ip}" "${az_ip}"
+check_traffic "Azure -> AWS" "${az_out}" "Hello from AWS"
 
 echo ""
 if [[ ${fail} -eq 0 ]]; then

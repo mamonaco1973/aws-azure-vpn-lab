@@ -22,9 +22,9 @@ The address spaces are picked to be told apart at a glance: **anything
 Neither network has any other way out. The VPC has **no internet gateway
 and no NAT**; SSM reaches the VM through VPC endpoints. The Azure VM subnet
 has **default outbound access turned off** and no NAT gateway; Run Command
-goes through the VM agent. Each VM serves a small page on port 80 that
-names its cloud and shows the IP the request came from. The page runs on
-the `python3` already on the Ubuntu image, so nothing is installed.
+goes through the VM agent. Each VM answers on port 80 with one line,
+`Hello from AWS` or `Hello from Azure`, served by the `python3` already on
+the Ubuntu image, so nothing is installed.
 
 It uses **Terraform** and a few shell scripts to build, prove and tear down
 the lab.
@@ -88,7 +88,7 @@ by private IP, from inside each VM. Real output:
 AWS <-> Azure Site-to-Site VPN Lab - Validation Output
 ============================================================
 
-NOTE: AWS:     10.0.0.0/16    VM 10.0.1.110
+NOTE: AWS:     10.0.0.0/16    VM 10.0.1.226
 NOTE: Azure:   172.16.0.0/16  VM 172.16.1.4
 
 Check                      Result
@@ -97,10 +97,10 @@ AWS tunnel 1               UP                                 PASS
 AWS tunnel 2               UP                                 PASS
 Azure connection 1         Connected                          PASS
 Azure connection 2         Connected                          PASS
-AWS -> Azure ping          3/3 replies, 53.085 ms             PASS
-AWS -> Azure HTTP          Azure 172.16.1.4 from 10.0.1.110   PASS
-Azure -> AWS ping          3/3 replies, 35.695 ms             PASS
-Azure -> AWS HTTP          AWS 10.0.1.110 from 172.16.1.4     PASS
+AWS -> Azure ping          3/3 replies, 29.522 ms             PASS
+AWS -> Azure HTTP          Hello from Azure                   PASS
+Azure -> AWS ping          3/3 replies, 29.355 ms             PASS
+Azure -> AWS HTTP          Hello from AWS                     PASS
 
 NOTE: All 8 checks passed.
 ```
@@ -108,10 +108,9 @@ NOTE: All 8 checks passed.
 * **Tunnels** come from each cloud's own view: AWS's tunnel telemetry
   (`UP` / `DOWN`) and Azure's connection status (`Connected` /
   `NotConnected`).
-* **HTTP** shows the page's answer: its cloud, its own IP, and the IP the
-  request came from. That last one is the **calling VM's own private IP**:
-  there is no NAT anywhere, only routing over the tunnel.
-* **Ping** is about 35 ms: us-east-1 (Virginia) to centralus (Iowa).
+* **HTTP** is a `curl` to the other VM's private IP, which must answer
+  `Hello from` the other cloud.
+* **Ping** is about 30 ms: us-east-1 (Virginia) to centralus (Iowa).
 
 The commands run on the VMs through **SSM Run Command** and **Azure Run
 Command**, since neither VM has a public IP.
@@ -124,7 +123,7 @@ Command**, since neither VM has a public IP.
 ```
 
 Both print the two VMs' private IPs first, so you can try the tunnel by
-hand: `curl http://172.16.1.4/text` from AWS, `ping 10.0.1.110` from Azure.
+hand: `curl http://172.16.1.4` from AWS, `ping 10.0.1.x` from Azure.
 
 * **`aws.sh`** opens an **SSM Session Manager** session through the VPC
   endpoints. It needs the
@@ -215,7 +214,7 @@ clouds, which is pennies for this lab. Destroy it when you are done.
 | `01-vpn/aws.tf` | VPC, subnet, SSM endpoints, VM, virtual private gateway, customer gateway, VPN connection and route |
 | `01-vpn/azure.tf` | Resource group, VNet, subnets, NSG, VM |
 | `01-vpn/vpn.tf` | Azure VPN gateway, local network gateways and connections |
-| `01-vpn/scripts/web.sh.tpl` | Startup script: the page on port 80 |
+| `01-vpn/scripts/web.sh.tpl` | Startup script: "Hello from AWS / Azure" on port 80 |
 | `make_diagram.py` | Draws `architecture-{light,dark}.svg` |
 
 ## Notes from building it
