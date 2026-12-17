@@ -69,6 +69,21 @@ resource "azurerm_network_security_group" "vm" {
     source_address_prefix      = var.aws_cidr
     destination_address_prefix = "*"
   }
+
+  # Azure's built-in AllowVnetInBound rule covers address space reached
+  # through the VPN gateway too, so without this everything from AWS
+  # (SSH included) would be allowed.
+  security_rule {
+    name                       = "deny-other-from-aws"
+    priority                   = 4000
+    direction                  = "Inbound"
+    access                     = "Deny"
+    protocol                   = "*"
+    source_port_range          = "*"
+    destination_port_range     = "*"
+    source_address_prefix      = var.aws_cidr
+    destination_address_prefix = "*"
+  }
 }
 
 resource "azurerm_subnet_network_security_group_association" "vm" {
@@ -82,6 +97,17 @@ resource "azurerm_subnet_network_security_group_association" "vm" {
 
 resource "tls_private_key" "vm" {
   algorithm = "ED25519"
+}
+
+# azure.sh logs in through the serial console, which needs a password: the
+# VM has no public IP and no Bastion, so SSH has no way in from outside.
+resource "random_password" "vm" {
+  length           = 20
+  special          = true
+  override_special = "-_.+"
+  min_upper        = 2
+  min_lower        = 2
+  min_numeric      = 2
 }
 
 resource "azurerm_network_interface" "vm" {
@@ -104,6 +130,9 @@ resource "azurerm_linux_virtual_machine" "vm" {
   admin_username        = "ubuntu"
   network_interface_ids = [azurerm_network_interface.vm.id]
 
+  admin_password                  = random_password.vm.result
+  disable_password_authentication = false
+
   admin_ssh_key {
     username   = "ubuntu"
     public_key = tls_private_key.vm.public_key_openssh
@@ -113,6 +142,10 @@ resource "azurerm_linux_virtual_machine" "vm" {
     caching              = "ReadWrite"
     storage_account_type = "Standard_LRS"
   }
+
+  # The serial console needs boot diagnostics; this uses Azure's managed
+  # storage account, so there is nothing else to create.
+  boot_diagnostics {}
 
   source_image_reference {
     publisher = "canonical"

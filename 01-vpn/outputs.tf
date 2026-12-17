@@ -33,3 +33,8 @@ output "azure_gateway_ip" {
 output "azure_connections" {
   value = [for c in azurerm_virtual_network_gateway_connection.aws : c.name]
 }
+
+output "azure_vm_password" {
+  value     = random_password.vm.result
+  sensitive = true
+}

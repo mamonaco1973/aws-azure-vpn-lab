@@ -116,6 +116,27 @@ NOTE: All 8 checks passed.
 The commands run on the VMs through **SSM Run Command** and **Azure Run
 Command**, since neither VM has a public IP.
 
+## A shell on each VM
+
+```bash
+./aws.sh      # AWS VM, as ubuntu
+./azure.sh    # Azure VM, as ubuntu
+```
+
+Both print the two VMs' private IPs first, so you can try the tunnel by
+hand: `curl http://172.16.1.4/text` from AWS, `ping 10.0.1.110` from Azure.
+
+* **`aws.sh`** opens an **SSM Session Manager** session through the VPC
+  endpoints. It needs the
+  [Session Manager plugin](https://docs.aws.amazon.com/systems-manager/latest/userguide/session-manager-working-with-install-plugin.html)
+  for the AWS CLI. Type `exit` to leave.
+* **`azure.sh`** opens the **Azure serial console** (`az serial-console
+  connect`; the script adds the CLI extension if it is missing). With no
+  public IP and no Bastion, this is the way in that costs nothing. It is a
+  login prompt, so the VM has a generated password (Terraform output
+  `azure_vm_password`), which the script prints. Press Enter if no prompt
+  shows. To leave: `exit`, then **Ctrl+]** and **q**.
+
 ## Prerequisites
 
 * [Terraform](https://developer.hashicorp.com/terraform/install) 1.5 or
@@ -130,6 +151,7 @@ Command**, since neither VM has a public IP.
   `ARM_TENANT_ID`. `check_env.sh` logs in with it, and Terraform reads the
   same variables. The region is centralus (`azure_location`).
 * `jq`.
+* For `aws.sh`, the Session Manager plugin for the AWS CLI.
 
 ## Download
 
@@ -186,6 +208,8 @@ clouds, which is pennies for this lab. Destroy it when you are done.
 | `apply.sh` | Builds the lab, waits for the VMs and tunnels, runs `validate.sh` |
 | `validate.sh` | Tunnel status on both sides, ping and HTTP both ways |
 | `destroy.sh` | Tears it all down and checks for leftovers |
+| `aws.sh` | Shell on the AWS VM (SSM Session Manager) |
+| `azure.sh` | Shell on the Azure VM (serial console) |
 | `lab-common.sh` | Runs commands on the VMs with SSM and Run Command |
 | `01-vpn/main.tf` | Providers and variables (regions, address spaces, SKU, sizes) |
 | `01-vpn/aws.tf` | VPC, subnet, SSM endpoints, VM, virtual private gateway, customer gateway, VPN connection and route |
@@ -211,5 +235,10 @@ clouds, which is pennies for this lab. Destroy it when you are done.
 * **Both VMs have no internet path and still work end to end.** SSM needs
   only the `ssm`, `ssmmessages` and `ec2messages` endpoints; Azure Run
   Command needs nothing, since the VM agent talks to the Azure host.
+* **Azure's NSG lets the other cloud in by default.** The built-in
+  `AllowVnetInBound` rule treats address space reached through the VPN
+  gateway as part of the VNet, so 10.0.0.0/16 could reach every port on the
+  Azure VM. The NSG allows HTTP and ping from AWS and denies the rest
+  explicitly (priority 4000).
 * **Run Command scripts run under `sh`, not `bash`**, on both clouds:
   no `<<<` here-strings in anything sent to a VM.
